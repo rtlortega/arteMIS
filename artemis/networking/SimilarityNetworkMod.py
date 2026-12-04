@@ -7,6 +7,74 @@ from matchms.networking.networking_functions import get_top_hits
 import pandas as pd
 
 
+def _apply_greedy_component_filter(graph: nx.Graph, max_component_size: int) -> None:
+    """Keep connected components below ``max_component_size`` via a greedy pass.
+
+    Vendored from ``specreboot/networking/networking.py::_filter_components``
+    to keep the two repositories' network-building output identical. Operates
+    on a networkx graph in place (removes edges that the greedy pass rejects).
+
+    Algorithm: sort candidate edges by weight descending; walk them with a flat
+    union-find; accept an edge if its two groups' combined size stays under the
+    cap, otherwise retire both groups so weaker edges cannot grow or absorb
+    them later. Within-cluster edges (same group) are always accepted.
+    """
+    edges = list(graph.edges(data=True))
+    if not edges:
+        return
+
+    nodes = list(graph.nodes())
+    node_to_idx = {n: i for i, n in enumerate(nodes)}
+    n_nodes = len(nodes)
+
+    u_arr = np.fromiter(
+        (node_to_idx[a] for a, _, _ in edges), dtype=np.int64, count=len(edges)
+    )
+    v_arr = np.fromiter(
+        (node_to_idx[b] for _, b, _ in edges), dtype=np.int64, count=len(edges)
+    )
+    w_arr = np.fromiter(
+        (d.get("weight", 0.0) for _, _, d in edges), dtype=np.float64, count=len(edges)
+    )
+
+    # Canonicalise endpoint order so ties break deterministically on (u, v).
+    u_arr, v_arr = np.minimum(u_arr, v_arr), np.maximum(u_arr, v_arr)
+    order = np.lexsort((v_arr, u_arr, -w_arr))
+
+    node_group = np.arange(n_nodes)
+    group_size = np.ones(n_nodes, dtype=np.int64)
+    retired: set[int] = set()
+    kept = np.zeros(len(edges), dtype=bool)
+
+    for i in order:
+        u, v = int(u_arr[i]), int(v_arr[i])
+        gu, gv = int(node_group[u]), int(node_group[v])
+
+        if gu in retired or gv in retired:
+            retired.add(gu)
+            retired.add(gv)
+            continue
+
+        if gu == gv:
+            kept[i] = True
+            continue
+
+        if group_size[gu] + group_size[gv] > max_component_size:
+            retired.add(gu)
+            retired.add(gv)
+            continue
+
+        kept[i] = True
+        dom, pur = (gu, gv) if gu < gv else (gv, gu)
+        node_group[node_group == pur] = dom
+        group_size[dom] += group_size[pur]
+        group_size[pur] = 0
+
+    for keep, (a, b, _) in zip(kept, edges):
+        if not keep:
+            graph.remove_edge(a, b)
+
+
 class SimilarityNetworkMod:
     """Create a spectral network from spectrum similarities."""
 
@@ -154,55 +222,36 @@ class SimilarityNetworkMod:
                 if val is not None:
                     self.graph.nodes[node_id][attr] = val
 
-    def filter_components(
-        self, max_component_size: int = 0, cosine_delta: float = 0.02
-    ):
-        """Filter graph components by pruning edges if component size exceeds max_component_size."""
+    def filter_components(self, max_component_size: int = 0):
+        """Cap component size with a greedy union-find pass over the current edges.
+
+        Edges are considered strongest-first. An edge is accepted only if merging
+        the two groups it connects would not exceed ``max_component_size``; a
+        merge that would overflow retires both groups, so no further edge can
+        grow or absorb them. Within-cluster edges are always kept.
+
+        This matches the component filter in the SpecReBoot repository so the
+        two pipelines produce the same network given the same candidate edges.
+
+        The previous ``cosine_delta`` argument was removed in the same change
+        that replaced the old sweep filter; pass only ``max_component_size``.
+
+        Parameters
+        ----------
+        max_component_size
+            Maximum allowed connected-component size. 0 disables filtering.
+        """
         if self.graph is None:
             raise ValueError("Graph not yet created. Run create_network first.")
 
         if max_component_size == 0:
             return
 
-        big_components_present = True
-        while big_components_present:
-            big_components_present = False
-            for component in list(nx.connected_components(self.graph)):
-                if len(component) > max_component_size:
-                    self._prune_component(component, cosine_delta)
-                    big_components_present = True
+        _apply_greedy_component_filter(self.graph, max_component_size)
 
-        # Update component IDs
         for i, comp in enumerate(nx.connected_components(self.graph)):
             for node in comp:
                 self.graph.nodes[node]["component"] = i
-
-    def _prune_component(self, component, cosine_delta=0.02):
-        """Remove weakest edges in a component until size is under threshold."""
-        edges = self._get_edges_of_component(component)
-        if not edges:
-            return
-
-        min_weight = min(edge[2]["weight"] for edge in edges)
-        threshold = min_weight + cosine_delta
-
-        for u, v, data in edges:
-            if data["weight"] < threshold:
-                self.graph.remove_edge(u, v)
-
-    def _get_edges_of_component(self, component):
-        """Return all unique edges belonging to a component."""
-        edges = []
-        seen = set()
-
-        for node in component:
-            for neighbor, data in self.graph[node].items():
-                if neighbor in component:
-                    edge_nodes = tuple(sorted([node, neighbor]))
-                    if edge_nodes not in seen:
-                        seen.add(edge_nodes)
-                        edges.append((node, neighbor, data))
-        return edges
 
     def min_component_size(self, min_size=None):
         """Remove components smaller than min_size."""

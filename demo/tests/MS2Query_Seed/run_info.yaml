@@ -1,0 +1,39 @@
+command: /opt/miniconda3/envs/artemis/bin/artemis --mgf /Users/rtlortega/Documents/PhD/WP2/Code/arteMIS_Project/arteMIS/demo/input/demo_spectra.mgf
+  --chem /Users/rtlortega/Documents/PhD/WP2/Code/arteMIS_Project/arteMIS/demo/input/chem_file/MS2Query_demo_spectra_seed.csv
+  --out /Users/rtlortega/Documents/PhD/WP2/Code/arteMIS_Project/arteMIS/demo/tests/MS2Query_Seed
+  --mode seed
+cpu_affinity: null
+mode: seed
+mgf_file: /Users/rtlortega/Documents/PhD/WP2/Code/arteMIS_Project/arteMIS/demo/input/demo_spectra.mgf
+chem_file: /Users/rtlortega/Documents/PhD/WP2/Code/arteMIS_Project/arteMIS/demo/input/chem_file/MS2Query_demo_spectra_seed.csv
+smiles_file: null
+out_dir: /Users/rtlortega/Documents/PhD/WP2/Code/arteMIS_Project/arteMIS/demo/tests/MS2Query_Seed
+scores:
+  modcosine: 0.02
+chem_level: npc_pathway_results
+target_class: null
+clean_peaks: true
+n_networks: 100
+seed: 27
+param_space:
+  max_comp_size:
+  - 50
+  - 200
+  max_links:
+  - 5
+  - 50
+  cut_off:
+  - 0.55
+  - 0.88
+  matching_peaks:
+  - 2
+  - 10
+optimization:
+  maximize:
+  - chem_net_avg_intra
+  - chem_consistency_measurement
+  minimize:
+  - top_isolated_nodes
+  - top_degree_cv
+  - top_component_size_gini
+  weights: {}
