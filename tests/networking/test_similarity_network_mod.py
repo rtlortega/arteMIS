@@ -155,7 +155,7 @@ def test_filter_components_prunes_large_components():
     net = SimilarityNetworkMod(score_cutoff=0.7, top_n=3, max_links=3)
     net.create_network(scores, identifiers=["a", "b", "c", "d"])
 
-    net.filter_components(max_component_size=2, cosine_delta=0.02)
+    net.filter_components(max_component_size=2)
 
     for component in nx.connected_components(net.graph):
         assert len(component) <= 2

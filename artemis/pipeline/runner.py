@@ -99,7 +99,7 @@ def _build_network(params, score_cfg):
         similars_scores=score_cfg["similars_scores"],
         identifiers=score_cfg["ids"],
     )
-    network.filter_components(int(params["max_comp_size"]), cosine_delta=0.05)
+    network.filter_components(int(params["max_comp_size"]))
     return network
 
 

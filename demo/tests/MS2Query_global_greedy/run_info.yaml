@@ -1,0 +1,37 @@
+command: /opt/miniconda3/envs/artemis/bin/artemis --mgf demo/input/demo_spectra.mgf
+  --chem demo/input/chem_file/demo_MS2Query.csv --out demo/tests/MS2Query_global_greedy
+cpu_affinity: null
+mode: global
+mgf_file: demo/input/demo_spectra.mgf
+chem_file: demo/input/chem_file/demo_MS2Query.csv
+smiles_file: null
+out_dir: demo/tests/MS2Query_global_greedy
+scores:
+  modcosine: 0.02
+chem_level: npc_pathway_results
+target_class: null
+clean_peaks: true
+n_networks: 100
+seed: 27
+param_space:
+  max_comp_size:
+  - 50
+  - 200
+  max_links:
+  - 5
+  - 50
+  cut_off:
+  - 0.55
+  - 0.88
+  matching_peaks:
+  - 2
+  - 10
+optimization:
+  maximize:
+  - chem_net_avg_intra
+  - chem_consistency_measurement
+  minimize:
+  - top_isolated_nodes
+  - top_degree_cv
+  - top_component_size_gini
+  weights: {}
